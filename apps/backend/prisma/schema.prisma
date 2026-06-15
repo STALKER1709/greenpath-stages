@@ -1,0 +1,386 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  SUPER_ADMIN
+  COORDINATEUR
+  ENCADREUR
+  ASSISTANT_ADMIN
+  STAGIAIRE
+}
+
+enum Pole {
+  GENIE_LOGICIEL
+  SYSTEMES_RESEAUX
+  SOFTWARE_ENGINEERING
+}
+
+enum StatutInscription {
+  EN_ATTENTE
+  ACCEPTE
+  REFUSE
+  ACTIF
+  DIPLOME
+}
+
+enum StatutPaiement {
+  NON_PAYE
+  PARTIELLEMENT_PAYE
+  PAYE
+  EN_ATTENTE_VALIDATION
+}
+
+enum MethodePaiement {
+  MTN_MOBILE_MONEY
+  ORANGE_MONEY
+  VIREMENT_BANCAIRE
+  ESPECES
+}
+
+enum StatutPaiementTransaction {
+  EN_ATTENTE
+  VALIDE
+  ECHEC
+  REMBOURSE
+}
+
+enum TypeEvaluation {
+  QUIZ
+  DEVOIR
+  EVALUATION_INTERMEDIAIRE
+  EVALUATION_FINALE
+  SOUTENANCE
+}
+
+enum StatutPresence {
+  PRESENT
+  ABSENT
+  RETARD
+  EXCUSE
+}
+
+enum TypeNotification {
+  PAIEMENT
+  COURS
+  EVALUATION
+  ATTESTATION
+  ANNONCE
+  SOUTENANCE
+}
+
+model User {
+  id            String    @id @default(uuid())
+  nom           String
+  prenom        String
+  email         String    @unique
+  telephone     String?   @unique
+  password      String
+  role          Role      @default(STAGIAIRE)
+  avatar        String?
+  langue        String    @default("fr")
+  actif         Boolean   @default(true)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  stagiaire     Stagiaire?
+  encadreur     Encadreur?
+  notifications Notification[]
+  refreshTokens RefreshToken[]
+
+  @@map("users")
+}
+
+model RefreshToken {
+  id        String   @id @default(uuid())
+  token     String   @unique
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@map("refresh_tokens")
+}
+
+model Stagiaire {
+  id              String           @id @default(uuid())
+  userId          String           @unique
+  user            User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  pole            Pole
+  etablissement   String
+  niveau          String
+  anneeAcademique String
+  numeroEtudiant  String?
+  statut          StatutInscription @default(EN_ATTENTE)
+  statutPaiement  StatutPaiement    @default(NON_PAYE)
+  montantDu       Float            @default(50000)
+  montantPaye     Float            @default(0)
+  encadreurId     String?
+  encadreur       Encadreur?       @relation(fields: [encadreurId], references: [id])
+  dateInscription DateTime         @default(now())
+  dateDebut       DateTime?
+  dateFin         DateTime?
+  noteFinale      Float?
+  mention         String?
+  documents       Document[]
+  paiements       Paiement[]
+  presences       Presence[]
+  evaluations     EvaluationStagiaire[]
+  equipes         EquipeMembre[]
+  attestation     Attestation?
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  @@map("stagiaires")
+}
+
+model Encadreur {
+  id          String      @id @default(uuid())
+  userId      String      @unique
+  user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  pole        Pole
+  specialite  String?
+  biographie  String?
+  stagiaires  Stagiaire[]
+  cours       Cours[]
+  presences   Presence[]  @relation("EncadreurPresences")
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  @@map("encadreurs")
+}
+
+model Document {
+  id          String    @id @default(uuid())
+  stagiaireId String
+  stagiaire   Stagiaire @relation(fields: [stagiaireId], references: [id], onDelete: Cascade)
+  type        String
+  nom         String
+  url         String
+  createdAt   DateTime  @default(now())
+
+  @@map("documents")
+}
+
+model Paiement {
+  id              String                    @id @default(uuid())
+  stagiaireId     String
+  stagiaire       Stagiaire                 @relation(fields: [stagiaireId], references: [id])
+  montant         Float
+  methode         MethodePaiement
+  statut          StatutPaiementTransaction @default(EN_ATTENTE)
+  transactionId   String?                   @unique
+  operatorTransId String?
+  phoneNumber     String?
+  tranche         Int                       @default(1)
+  notes           String?
+  recu            String?
+  validatedAt     DateTime?
+  createdAt       DateTime                  @default(now())
+  updatedAt       DateTime                  @updatedAt
+
+  @@map("paiements")
+}
+
+model Cours {
+  id          String      @id @default(uuid())
+  titre       String
+  description String?
+  pole        Pole
+  semaine     Int
+  ordre       Int         @default(0)
+  encadreurId String?
+  encadreur   Encadreur?  @relation(fields: [encadreurId], references: [id])
+  ressources  Ressource[]
+  actif       Boolean     @default(true)
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  @@map("cours")
+}
+
+model Ressource {
+  id        String    @id @default(uuid())
+  coursId   String
+  cours     Cours     @relation(fields: [coursId], references: [id], onDelete: Cascade)
+  titre     String
+  type      String
+  url       String
+  taille    String?
+  ordre     Int       @default(0)
+  createdAt DateTime  @default(now())
+
+  @@map("ressources")
+}
+
+model Equipe {
+  id          String         @id @default(uuid())
+  nom         String
+  pole        Pole
+  description String?
+  membres     EquipeMembre[]
+  projets     Projet[]
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  @@map("equipes")
+}
+
+model EquipeMembre {
+  id          String    @id @default(uuid())
+  equipeId    String
+  equipe      Equipe    @relation(fields: [equipeId], references: [id], onDelete: Cascade)
+  stagiaireId String
+  stagiaire   Stagiaire @relation(fields: [stagiaireId], references: [id])
+  role        String    @default("membre")
+  createdAt   DateTime  @default(now())
+
+  @@unique([equipeId, stagiaireId])
+  @@map("equipe_membres")
+}
+
+model Projet {
+  id          String      @id @default(uuid())
+  titre       String
+  description String?
+  equipeId    String?
+  equipe      Equipe?     @relation(fields: [equipeId], references: [id])
+  pole        Pole
+  statut      String      @default("EN_COURS")
+  dateRemise  DateTime?
+  livrables   Livrable[]
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  @@map("projets")
+}
+
+model Livrable {
+  id        String   @id @default(uuid())
+  projetId  String
+  projet    Projet   @relation(fields: [projetId], references: [id], onDelete: Cascade)
+  titre     String
+  url       String
+  type      String
+  createdAt DateTime @default(now())
+
+  @@map("livrables")
+}
+
+model Evaluation {
+  id          String                @id @default(uuid())
+  titre       String
+  description String?
+  type        TypeEvaluation
+  pole        Pole?
+  semaine     Int?
+  dateDebut   DateTime?
+  dateFin     DateTime?
+  baremeNote  Float                 @default(20)
+  actif       Boolean               @default(true)
+  resultats   EvaluationStagiaire[]
+  createdAt   DateTime              @default(now())
+  updatedAt   DateTime              @updatedAt
+
+  @@map("evaluations")
+}
+
+model EvaluationStagiaire {
+  id           String     @id @default(uuid())
+  evaluationId String
+  evaluation   Evaluation @relation(fields: [evaluationId], references: [id])
+  stagiaireId  String
+  stagiaire    Stagiaire  @relation(fields: [stagiaireId], references: [id])
+  note         Float?
+  commentaire  String?
+  soumis       Boolean    @default(false)
+  dateSoumis   DateTime?
+  corrige      Boolean    @default(false)
+  dateCorrige  DateTime?
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  @@unique([evaluationId, stagiaireId])
+  @@map("evaluation_stagiaires")
+}
+
+model Presence {
+  id          String         @id @default(uuid())
+  stagiaireId String
+  stagiaire   Stagiaire      @relation(fields: [stagiaireId], references: [id])
+  encadreurId String?
+  encadreur   Encadreur?     @relation("EncadreurPresences", fields: [encadreurId], references: [id])
+  date        DateTime
+  statut      StatutPresence @default(PRESENT)
+  heure       String?
+  motif       String?
+  createdAt   DateTime       @default(now())
+
+  @@unique([stagiaireId, date])
+  @@map("presences")
+}
+
+model Attestation {
+  id           String    @id @default(uuid())
+  stagiaireId  String    @unique
+  stagiaire    Stagiaire @relation(fields: [stagiaireId], references: [id])
+  numero       String    @unique
+  dateDelivrance DateTime @default(now())
+  dateDebut    DateTime
+  dateFin      DateTime
+  pole         Pole
+  noteFinale   Float?
+  mention      String?
+  qrCode       String?
+  pdfUrl       String?
+  signee       Boolean   @default(false)
+  createdAt    DateTime  @default(now())
+
+  @@map("attestations")
+}
+
+model Notification {
+  id        String           @id @default(uuid())
+  userId    String
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  titre     String
+  message   String
+  type      TypeNotification
+  lu        Boolean          @default(false)
+  lienUrl   String?
+  createdAt DateTime         @default(now())
+
+  @@map("notifications")
+}
+
+model Planning {
+  id          String   @id @default(uuid())
+  semaine     Int      @unique
+  dateDebut   DateTime
+  dateFin     DateTime
+  titre       String
+  description String?
+  pole        Pole?
+  actif       Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@map("planning")
+}
+
+model Session {
+  id        String   @id @default(uuid())
+  annee     Int
+  nom       String
+  dateDebut DateTime
+  dateFin   DateTime
+  actif     Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  @@map("sessions")
+}
